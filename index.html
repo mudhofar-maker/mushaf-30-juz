@@ -89,6 +89,26 @@
       display: flex;
       justify-content: space-between;
       gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .auth-bar {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--garis);
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .auth-bar input {
+      flex: 1 1 130px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 1px solid #b8b0a2;
+      background: #fff;
+      font-size: 12px;
+      font-family: inherit;
     }
 
     .lembar-mushaf {
@@ -196,8 +216,18 @@
       </div>
       <div class="track"><div class="fill" id="barProgress"></div></div>
       <div class="sync-status">
-        <span id="txtSync">Cloud: menunggu konfigurasi</span>
-        <span id="txtProfil">Profil: lokal</span>
+        <span id="txtSync">Cloud: mode baca saja</span>
+        <span id="txtProfil">Pembaca (lokal)</span>
+      </div>
+
+      <div class="auth-bar" id="authLoginForm">
+        <input type="email" id="inputEmail" placeholder="Email pemilik" autocomplete="username" />
+        <input type="password" id="inputPassword" placeholder="Password" autocomplete="current-password" />
+        <button class="btn btn-outline btn-sm" type="button" onclick="loginPemilik()">Masuk</button>
+      </div>
+      <div class="auth-bar hidden" id="authLoggedBar">
+        <span style="font-size:11.5px;color:#1b5e20;font-weight:600;">Mode pemilik aktif</span>
+        <button class="btn btn-outline btn-sm" type="button" onclick="logoutPemilik()">Keluar</button>
       </div>
     </div>
 
@@ -206,7 +236,7 @@
         <div class="aksi-atas">
           <div class="aksi-kiri">
             <button class="btn btn-outline btn-sm" id="btnArti" onclick="toggleArti()">Sembunyikan Arti</button>
-            <button class="btn btn-danger btn-sm" id="btnResetJuz" onclick="resetJuzAktif()">Hapus</button>
+            <button class="btn btn-danger btn-sm" id="btnResetJuz" onclick="resetJuzAktif()" disabled title="Login pemilik untuk menghapus">Hapus</button>
           </div>
           <div class="aksi-kanan">
             <button class="btn btn-outline btn-sm" onclick="ubahUkuran(-2)">A-</button>
@@ -233,6 +263,12 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
     import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+    import {
       getFirestore,
       doc,
       getDoc,
@@ -250,85 +286,165 @@
       measurementId: "G-2BCDWFGF6P"
     };
 
+    const OWNER_UID = "GsT89mLPDSg8j52CeohWe1OgFSS2";
+    const OWNER_DOC_ID = "owner";
     const DB_NAME = "MushafTampilanDB";
     const STORE_NAME = "juzData";
-    const KEY_SELESAI = "mushaf_selesai_v2";
-    const KEY_TERAKHIR = "mushaf_juz_terakhir_v2";
-    const KEY_USER_ID = "mushaf_sync_uid_v1";
+
+    const KEY_SELESAI_PUBLIK = "mushaf_selesai_lokal_v1";
+    const KEY_SELESAI_OWNER = "mushaf_selesai_owner_cache";
+    const KEY_TERAKHIR_PUBLIK = "mushaf_juz_terakhir_lokal_v1";
+    const KEY_TERAKHIR_OWNER = "mushaf_juz_terakhir_owner_cache";
 
     let db = null;
+    let auth = null;
     let firestoreDb = null;
-    let syncDocRef = null;
-    let juzAktif = parseInt(localStorage.getItem(KEY_TERAKHIR) || "1", 10);
+    let currentUser = null;
+    let isOwner = false;
+
+    function activeSelesaiKey() {
+      return isOwner ? KEY_SELESAI_OWNER : KEY_SELESAI_PUBLIK;
+    }
+
+    function activeTerakhirKey() {
+      return isOwner ? KEY_TERAKHIR_OWNER : KEY_TERAKHIR_PUBLIK;
+    }
+
+    let juzAktif = parseInt(localStorage.getItem(KEY_TERAKHIR_PUBLIK) || "1", 10);
     let tampilArti = true;
     let ukuranArab = 32;
-    let selesaiMap = JSON.parse(localStorage.getItem(KEY_SELESAI) || "{}");
+    let selesaiMap = JSON.parse(localStorage.getItem(KEY_SELESAI_PUBLIK) || "{}");
     let konfirmasiHapus = false;
 
     const ANGKA_ARAB = ["٠","١","٢","٣","٤","٥","٦","٧","٨","٩"];
     const keAngkaArab = (n) => String(n).replace(/\d/g, (d) => ANGKA_ARAB[Number(d)]);
 
-    function getSyncId() {
-      let uid = localStorage.getItem(KEY_USER_ID);
-      if (!uid) {
-        uid = "mudhofar_" + Math.random().toString(36).slice(2, 10);
-        localStorage.setItem(KEY_USER_ID, uid);
-      }
-      return uid;
-    }
-
     function setSyncStatus(text) {
       document.getElementById("txtSync").textContent = text;
     }
 
-    async function initFirebase() {
-      if (!FIREBASE_CONFIG.apiKey || FIREBASE_CONFIG.apiKey.startsWith("PASTE_")) {
-        setSyncStatus("Cloud: isi apiKey dulu");
-        return;
+    function updateAuthUI() {
+      const loginForm = document.getElementById("authLoginForm");
+      const loggedBar = document.getElementById("authLoggedBar");
+      const profil = document.getElementById("txtProfil");
+      const btnSelesai = document.getElementById("btnSelesai");
+      const btnReset = document.getElementById("btnResetJuz");
+
+      isOwner = Boolean(currentUser && currentUser.uid === OWNER_UID);
+
+      if (currentUser) {
+        loginForm.classList.add("hidden");
+        loggedBar.classList.remove("hidden");
+        profil.textContent = isOwner
+          ? `Pemilik: ${currentUser.email || currentUser.uid.slice(0, 8)}`
+          : "Akun non-pemilik (lokal)";
+      } else {
+        loginForm.classList.remove("hidden");
+        loggedBar.classList.add("hidden");
+        profil.textContent = "Pembaca (lokal)";
       }
 
-      try {
-        const app = initializeApp(FIREBASE_CONFIG);
-        firestoreDb = getFirestore(app);
-        const uid = getSyncId();
-        syncDocRef = doc(firestoreDb, "mushaf_progress", uid);
-        document.getElementById("txtProfil").textContent = `ID: ${uid.slice(0, 12)}`;
-        setSyncStatus("Cloud: memuat...");
+      btnSelesai.disabled = false;
+      btnReset.disabled = !isOwner;
+    }
 
-        const snap = await getDoc(syncDocRef);
-        if (snap.exists()) {
-          const remote = snap.data();
-          selesaiMap = { ...(remote.selesaiMap || {}), ...selesaiMap };
-          localStorage.setItem(KEY_SELESAI, JSON.stringify(selesaiMap));
-          if (remote.juzTerakhir && !localStorage.getItem(KEY_TERAKHIR)) {
-            juzAktif = Number(remote.juzTerakhir) || 1;
+    async function loadOwnerProgress() {
+      if (!firestoreDb) return;
+      try {
+        const snap = await getDoc(doc(firestoreDb, "mushaf_progress", OWNER_DOC_ID));
+        const remoteMap = snap.exists() && snap.data().selesaiMap ? snap.data().selesaiMap : {};
+        const remoteJuz = snap.exists() && snap.data().juzTerakhir ? Number(snap.data().juzTerakhir) : null;
+
+        if (isOwner) {
+          const localOwner = JSON.parse(localStorage.getItem(KEY_SELESAI_OWNER) || "{}");
+          selesaiMap = { ...remoteMap, ...localOwner };
+          localStorage.setItem(KEY_SELESAI_OWNER, JSON.stringify(selesaiMap));
+          const savedJuz = parseInt(localStorage.getItem(KEY_TERAKHIR_OWNER) || "", 10);
+          if (savedJuz >= 1 && savedJuz <= 30) juzAktif = savedJuz;
+          setSyncStatus("Cloud: tersinkron (pemilik)");
+        } else {
+          const rawPublik = localStorage.getItem(KEY_SELESAI_PUBLIK);
+          if (rawPublik !== null) {
+            selesaiMap = JSON.parse(rawPublik);
+            setSyncStatus("Tersimpan di HP Anda (cloud baca saja)");
+          } else {
+            selesaiMap = { ...remoteMap };
+            if (remoteJuz && !localStorage.getItem(KEY_TERAKHIR_PUBLIK)) {
+              juzAktif = remoteJuz;
+            }
+            setSyncStatus("Menampilkan acuan cloud (baca saja)");
           }
-          updateProgress();
         }
-        await pushProgressToCloud();
-        setSyncStatus("Cloud: tersinkron");
-      } catch (err) {
-        setSyncStatus("Cloud: offline / cek rules");
+
+        updateProgress();
+        document.getElementById("btnSelesai").textContent = selesaiMap[juzAktif] ? "✓ Selesai" : "Tandai Selesai";
+      } catch {
+        setSyncStatus("Offline / pakai data lokal HP");
       }
     }
 
-    async function pushProgressToCloud() {
-      if (!syncDocRef) return;
+    async function pushOwnerProgressToCloud() {
+      if (!firestoreDb || !isOwner) {
+        setSyncStatus("Tersimpan di HP Anda (cloud baca saja)");
+        return;
+      }
       try {
         await setDoc(
-          syncDocRef,
+          doc(firestoreDb, "mushaf_progress", OWNER_DOC_ID),
           {
             selesaiMap,
             juzTerakhir: juzAktif,
+            ownerUid: currentUser.uid,
             updatedAt: serverTimestamp()
           },
           { merge: true }
         );
-        setSyncStatus("Cloud: tersinkron");
+        localStorage.setItem(KEY_SELESAI_OWNER, JSON.stringify(selesaiMap));
+        localStorage.setItem(KEY_TERAKHIR_OWNER, String(juzAktif));
+        setSyncStatus("Cloud: tersinkron (pemilik)");
       } catch {
-        setSyncStatus("Cloud: gagal kirim");
+        setSyncStatus("Cloud: gagal kirim (cek UID rules)");
       }
     }
+
+    function initFirebase() {
+      const app = initializeApp(FIREBASE_CONFIG);
+      auth = getAuth(app);
+      firestoreDb = getFirestore(app);
+
+      onAuthStateChanged(auth, async (user) => {
+        currentUser = user;
+        updateAuthUI();
+        await loadOwnerProgress();
+        if (isOwner) {
+          await pushOwnerProgressToCloud();
+        }
+        await muatJuz();
+      });
+    }
+
+    window.loginPemilik = async () => {
+      const email = document.getElementById("inputEmail").value.trim();
+      const pass = document.getElementById("inputPassword").value;
+      if (!email || !pass) return;
+      setSyncStatus("Cloud: memverifikasi login...");
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+        document.getElementById("inputPassword").value = "";
+      } catch {
+        setSyncStatus("Login gagal: cek email/password");
+      }
+    };
+
+    window.logoutPemilik = async () => {
+      await signOut(auth);
+      selesaiMap = JSON.parse(localStorage.getItem(KEY_SELESAI_PUBLIK) || "{}");
+      const savedJuz = parseInt(localStorage.getItem(KEY_TERAKHIR_PUBLIK) || "1", 10);
+      if (savedJuz >= 1 && savedJuz <= 30) juzAktif = savedJuz;
+      updateProgress();
+      setSyncStatus("Tersimpan di HP Anda (cloud baca saja)");
+      await muatJuz();
+    };
 
     function initDB() {
       return new Promise((resolve) => {
@@ -426,8 +542,10 @@
     async function muatJuz() {
       konfirmasiHapus = false;
       document.getElementById("btnResetJuz").textContent = "Hapus";
-      localStorage.setItem(KEY_TERAKHIR, String(juzAktif));
-      pushProgressToCloud();
+      localStorage.setItem(activeTerakhirKey(), String(juzAktif));
+      if (isOwner) {
+        pushOwnerProgressToCloud();
+      }
 
       document.getElementById("infoJuz").textContent = `Juz ${juzAktif} / 30`;
       document.getElementById("btnPrev").disabled = juzAktif === 1;
@@ -507,10 +625,15 @@
 
     window.toggleSelesai = async () => {
       selesaiMap[juzAktif] = !selesaiMap[juzAktif];
-      localStorage.setItem(KEY_SELESAI, JSON.stringify(selesaiMap));
+      localStorage.setItem(activeSelesaiKey(), JSON.stringify(selesaiMap));
       updateProgress();
       document.getElementById("btnSelesai").textContent = selesaiMap[juzAktif] ? "✓ Selesai" : "Tandai Selesai";
-      await pushProgressToCloud();
+
+      if (isOwner) {
+        await pushOwnerProgressToCloud();
+      } else {
+        setSyncStatus("Tersimpan di HP Anda (cloud baca saja)");
+      }
     };
 
     window.toggleArti = () => {
@@ -525,6 +648,7 @@
     };
 
     window.resetJuzAktif = async () => {
+      if (!isOwner) return;
       const btn = document.getElementById("btnResetJuz");
       if (!konfirmasiHapus) {
         konfirmasiHapus = true;
@@ -536,9 +660,9 @@
         return;
       }
       delete selesaiMap[juzAktif];
-      localStorage.setItem(KEY_SELESAI, JSON.stringify(selesaiMap));
+      localStorage.setItem(activeSelesaiKey(), JSON.stringify(selesaiMap));
       await delCache(juzAktif);
-      await pushProgressToCloud();
+      await pushOwnerProgressToCloud();
       updateProgress();
       await muatJuz();
     };
@@ -546,7 +670,7 @@
     (async () => {
       await initDB();
       updateProgress();
-      await initFirebase();
+      initFirebase();
       await muatJuz();
     })();
   </script>
