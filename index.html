@@ -29,7 +29,6 @@
 
     .app { width: 100%; max-width: 500px; }
 
-    /* Baris Navigasi Juz & Progres */
     .top-nav {
       display: flex;
       gap: 8px;
@@ -83,8 +82,15 @@
     }
     .track { height: 7px; background: #e5dfd3; border-radius: 999px; overflow: hidden; }
     .fill { height: 100%; background: var(--hijau); width: 0%; transition: width 0.25s; }
+    .sync-status {
+      margin-top: 5px;
+      font-size: 11px;
+      color: #4b5563;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
 
-    /* Bingkai Mushaf Potret (Mirip Screenshot) */
     .lembar-mushaf {
       background: var(--kertas);
       border-radius: 14px;
@@ -107,7 +113,6 @@
     }
     .aksi-kiri, .aksi-kanan { display: flex; gap: 6px; align-items: center; }
 
-    /* Kotak Judul Surah / Juz */
     .kartu-judul {
       text-align: center;
       background: var(--hijau-muda);
@@ -116,18 +121,9 @@
       padding: 14px 12px;
       margin-bottom: 22px;
     }
-    .kartu-judul h1 {
-      font-size: 22px;
-      font-weight: 700;
-      color: var(--hijau);
-    }
-    .kartu-judul p {
-      font-size: 13px;
-      color: #4b5563;
-      margin-top: 4px;
-    }
+    .kartu-judul h1 { font-size: 22px; font-weight: 700; color: var(--hijau); }
+    .kartu-judul p { font-size: 13px; color: #4b5563; margin-top: 4px; }
 
-    /* Pemisah Surah di Dalam Juz */
     .pemisah-surah {
       text-align: center;
       background: #f2f7f2;
@@ -146,11 +142,7 @@
       margin-bottom: 2px;
     }
 
-    /* Blok Ayat (Arab di atas, Terjemahan di bawah) */
-    .blok-ayat {
-      padding: 14px 2px 18px;
-      border-bottom: 1px dashed var(--garis);
-    }
+    .blok-ayat { padding: 14px 2px 18px; border-bottom: 1px dashed var(--garis); }
     .blok-ayat:last-child { border-bottom: none; }
 
     .teks-arab {
@@ -171,27 +163,12 @@
       white-space: nowrap;
     }
 
-    .teks-arti {
-      font-size: 15px;
-      line-height: 1.6;
-      color: #374151;
-      text-align: left;
-    }
-    .teks-arti .no-arti {
-      color: var(--hijau);
-      font-weight: 700;
-      margin-right: 4px;
-    }
+    .teks-arti { font-size: 15px; line-height: 1.6; color: #374151; text-align: left; }
+    .teks-arti .no-arti { color: var(--hijau); font-weight: 700; margin-right: 4px; }
 
     .hidden { display: none !important; }
 
-    .status-box {
-      text-align: center;
-      padding: 52px 14px;
-      color: #4b5563;
-      font-size: 14px;
-      line-height: 1.6;
-    }
+    .status-box { text-align: center; padding: 52px 14px; color: #4b5563; font-size: 14px; line-height: 1.6; }
 
     .footer-nav {
       display: flex;
@@ -218,6 +195,10 @@
         <span id="pctProgress">0%</span>
       </div>
       <div class="track"><div class="fill" id="barProgress"></div></div>
+      <div class="sync-status">
+        <span id="txtSync">Cloud: menunggu konfigurasi</span>
+        <span id="txtProfil">Profil: lokal</span>
+      </div>
     </div>
 
     <div class="lembar-mushaf">
@@ -249,13 +230,35 @@
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+    const FIREBASE_CONFIG = {
+      apiKey: "PASTE_API_KEY_LENGKAP_DARI_FIREBASE",
+      authDomain: "mushaf-30-juz.firebaseapp.com",
+      projectId: "mushaf-30-juz",
+      storageBucket: "mushaf-30-juz.firebasestorage.app",
+      messagingSenderId: "1070435007702",
+      appId: "1:1070435007702:web:eeb65fa26366be9b3c9d77",
+      measurementId: "G-2BCDWFGF6P"
+    };
+
     const DB_NAME = "MushafTampilanDB";
     const STORE_NAME = "juzData";
     const KEY_SELESAI = "mushaf_selesai_v2";
     const KEY_TERAKHIR = "mushaf_juz_terakhir_v2";
+    const KEY_USER_ID = "mushaf_sync_uid_v1";
 
     let db = null;
+    let firestoreDb = null;
+    let syncDocRef = null;
     let juzAktif = parseInt(localStorage.getItem(KEY_TERAKHIR) || "1", 10);
     let tampilArti = true;
     let ukuranArab = 32;
@@ -263,8 +266,68 @@
     let konfirmasiHapus = false;
 
     const ANGKA_ARAB = ["٠","١","٢","٣","٤","٥","٦","٧","٨","٩"];
-    function keAngkaArab(n) {
-      return String(n).replace(/\d/g, (d) => ANGKA_ARAB[Number(d)]);
+    const keAngkaArab = (n) => String(n).replace(/\d/g, (d) => ANGKA_ARAB[Number(d)]);
+
+    function getSyncId() {
+      let uid = localStorage.getItem(KEY_USER_ID);
+      if (!uid) {
+        uid = "mudhofar_" + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem(KEY_USER_ID, uid);
+      }
+      return uid;
+    }
+
+    function setSyncStatus(text) {
+      document.getElementById("txtSync").textContent = text;
+    }
+
+    async function initFirebase() {
+      if (!FIREBASE_CONFIG.apiKey || FIREBASE_CONFIG.apiKey.startsWith("PASTE_")) {
+        setSyncStatus("Cloud: isi apiKey dulu");
+        return;
+      }
+
+      try {
+        const app = initializeApp(FIREBASE_CONFIG);
+        firestoreDb = getFirestore(app);
+        const uid = getSyncId();
+        syncDocRef = doc(firestoreDb, "mushaf_progress", uid);
+        document.getElementById("txtProfil").textContent = `ID: ${uid.slice(0, 12)}`;
+        setSyncStatus("Cloud: memuat...");
+
+        const snap = await getDoc(syncDocRef);
+        if (snap.exists()) {
+          const remote = snap.data();
+          selesaiMap = { ...(remote.selesaiMap || {}), ...selesaiMap };
+          localStorage.setItem(KEY_SELESAI, JSON.stringify(selesaiMap));
+          if (remote.juzTerakhir && !localStorage.getItem(KEY_TERAKHIR)) {
+            juzAktif = Number(remote.juzTerakhir) || 1;
+          }
+          updateProgress();
+        }
+        await pushProgressToCloud();
+        setSyncStatus("Cloud: tersinkron");
+      } catch (err) {
+        setSyncStatus("Cloud: offline / cek rules");
+      }
+    }
+
+    async function pushProgressToCloud() {
+      if (!syncDocRef) return;
+      try {
+        await setDoc(
+          syncDocRef,
+          {
+            selesaiMap,
+            juzTerakhir: juzAktif,
+            updatedAt: serverTimestamp()
+          },
+          { merge: true }
+        );
+        setSyncStatus("Cloud: tersinkron");
+      } catch {
+        setSyncStatus("Cloud: gagal kirim");
+      }
     }
 
     function initDB() {
@@ -364,6 +427,7 @@
       konfirmasiHapus = false;
       document.getElementById("btnResetJuz").textContent = "Hapus";
       localStorage.setItem(KEY_TERAKHIR, String(juzAktif));
+      pushProgressToCloud();
 
       document.getElementById("infoJuz").textContent = `Juz ${juzAktif} / 30`;
       document.getElementById("btnPrev").disabled = juzAktif === 1;
@@ -425,13 +489,13 @@
       }
     }
 
-    function gantiJuz() {
+    window.gantiJuz = () => {
       juzAktif = parseInt(document.getElementById("selectJuz").value, 10);
       muatJuz();
       window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    };
 
-    function geserJuz(delta) {
+    window.geserJuz = (delta) => {
       const next = juzAktif + delta;
       if (next >= 1 && next <= 30) {
         juzAktif = next;
@@ -439,27 +503,28 @@
         muatJuz();
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
-    }
+    };
 
-    function toggleSelesai() {
+    window.toggleSelesai = async () => {
       selesaiMap[juzAktif] = !selesaiMap[juzAktif];
       localStorage.setItem(KEY_SELESAI, JSON.stringify(selesaiMap));
       updateProgress();
       document.getElementById("btnSelesai").textContent = selesaiMap[juzAktif] ? "✓ Selesai" : "Tandai Selesai";
-    }
+      await pushProgressToCloud();
+    };
 
-    function toggleArti() {
+    window.toggleArti = () => {
       tampilArti = !tampilArti;
       document.getElementById("btnArti").textContent = tampilArti ? "Sembunyikan Arti" : "Tampilkan Arti";
       document.querySelectorAll(".teks-arti").forEach((el) => el.classList.toggle("hidden", !tampilArti));
-    }
+    };
 
-    function ubahUkuran(delta) {
+    window.ubahUkuran = (delta) => {
       ukuranArab = Math.min(48, Math.max(24, ukuranArab + delta));
       document.documentElement.style.setProperty("--arab-size", ukuranArab + "px");
-    }
+    };
 
-    async function resetJuzAktif() {
+    window.resetJuzAktif = async () => {
       const btn = document.getElementById("btnResetJuz");
       if (!konfirmasiHapus) {
         konfirmasiHapus = true;
@@ -473,13 +538,15 @@
       delete selesaiMap[juzAktif];
       localStorage.setItem(KEY_SELESAI, JSON.stringify(selesaiMap));
       await delCache(juzAktif);
+      await pushProgressToCloud();
       updateProgress();
       await muatJuz();
-    }
+    };
 
     (async () => {
       await initDB();
       updateProgress();
+      await initFirebase();
       await muatJuz();
     })();
   </script>
