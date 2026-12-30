@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mushaf Potret - Al-Quran 30 Juz</title>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --arab-size: 32px;
+      --hijau: #1b5e20;
+      --hijau-muda: #e8f5e9;
+      --kertas: #fffdf7;
+      --meja: #e9e4d9;
+      --garis: #d7cfc2;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--meja);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      color: #2c2a29;
+      display: flex;
+      justify-content: center;
+      padding: 14px 10px 44px;
+      min-height: 100vh;
+    }
+
+    .app { width: 100%; max-width: 500px; }
+
+    /* Baris Navigasi Juz & Progres */
+    .top-nav {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+
+    select {
+      flex: 1;
+      font-family: inherit;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid var(--hijau);
+      background: var(--kertas);
+      color: var(--hijau);
+      font-weight: 700;
+      font-size: 13.5px;
+      cursor: pointer;
+    }
+
+    .btn {
+      font-family: inherit;
+      padding: 8px 13px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      transition: opacity 0.15s;
+    }
+    .btn:active { opacity: 0.8; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-outline { background: var(--kertas); color: var(--hijau); border: 1.5px solid var(--hijau); }
+    .btn-danger { background: #b91c1c; color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+
+    .progress-box {
+      background: var(--kertas);
+      border: 1px solid #cfc5b4;
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+      font-size: 12px;
+    }
+    .progress-top {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 700;
+      color: var(--hijau);
+      margin-bottom: 5px;
+    }
+    .track { height: 7px; background: #e5dfd3; border-radius: 999px; overflow: hidden; }
+    .fill { height: 100%; background: var(--hijau); width: 0%; transition: width 0.25s; }
+
+    /* Bingkai Mushaf Potret (Mirip Screenshot) */
+    .lembar-mushaf {
+      background: var(--kertas);
+      border-radius: 14px;
+      border: 6px double var(--hijau);
+      padding: 18px 16px;
+      min-height: 78vh;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.12);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .aksi-atas {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .aksi-kiri, .aksi-kanan { display: flex; gap: 6px; align-items: center; }
+
+    /* Kotak Judul Surah / Juz */
+    .kartu-judul {
+      text-align: center;
+      background: var(--hijau-muda);
+      border: 2px solid #2e7d32;
+      border-radius: 12px;
+      padding: 14px 12px;
+      margin-bottom: 22px;
+    }
+    .kartu-judul h1 {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--hijau);
+    }
+    .kartu-judul p {
+      font-size: 13px;
+      color: #4b5563;
+      margin-top: 4px;
+    }
+
+    /* Pemisah Surah di Dalam Juz */
+    .pemisah-surah {
+      text-align: center;
+      background: #f2f7f2;
+      border: 1.5px solid #66bb6a;
+      border-radius: 10px;
+      padding: 10px;
+      margin: 22px 0 16px;
+      color: var(--hijau);
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .pemisah-surah .arab {
+      font-family: 'Amiri', serif;
+      font-size: 22px;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    /* Blok Ayat (Arab di atas, Terjemahan di bawah) */
+    .blok-ayat {
+      padding: 14px 2px 18px;
+      border-bottom: 1px dashed var(--garis);
+    }
+    .blok-ayat:last-child { border-bottom: none; }
+
+    .teks-arab {
+      font-family: 'Amiri', serif;
+      font-size: var(--arab-size);
+      line-height: 2.15;
+      text-align: right;
+      direction: rtl;
+      color: #111827;
+      margin-bottom: 10px;
+    }
+
+    .ornamen-no {
+      font-family: 'Amiri', serif;
+      font-size: 0.78em;
+      color: var(--hijau);
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+
+    .teks-arti {
+      font-size: 15px;
+      line-height: 1.6;
+      color: #374151;
+      text-align: left;
+    }
+    .teks-arti .no-arti {
+      color: var(--hijau);
+      font-weight: 700;
+      margin-right: 4px;
+    }
+
+    .hidden { display: none !important; }
+
+    .status-box {
+      text-align: center;
+      padding: 52px 14px;
+      color: #4b5563;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .footer-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid var(--garis);
+      font-size: 12.5px;
+      color: #4b5563;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top-nav">
+      <select id="selectJuz" onchange="gantiJuz()"></select>
+      <button class="btn btn-outline btn-sm" id="btnSelesai" onclick="toggleSelesai()">Tandai Selesai</button>
+    </div>
+
+    <div class="progress-box">
+      <div class="progress-top">
+        <span id="txtProgress">Progres: 0 / 30 Juz</span>
+        <span id="pctProgress">0%</span>
+      </div>
+      <div class="track"><div class="fill" id="barProgress"></div></div>
+    </div>
+
+    <div class="lembar-mushaf">
+      <div>
+        <div class="aksi-atas">
+          <div class="aksi-kiri">
+            <button class="btn btn-outline btn-sm" id="btnArti" onclick="toggleArti()">Sembunyikan Arti</button>
+            <button class="btn btn-danger btn-sm" id="btnResetJuz" onclick="resetJuzAktif()">Hapus</button>
+          </div>
+          <div class="aksi-kanan">
+            <button class="btn btn-outline btn-sm" onclick="ubahUkuran(-2)">A-</button>
+            <button class="btn btn-outline btn-sm" onclick="ubahUkuran(2)">A+</button>
+          </div>
+        </div>
+
+        <div class="kartu-judul">
+          <h1 id="judulUtama">Juz 1</h1>
+          <p id="subJudul">Memuat ayat...</p>
+        </div>
+
+        <div id="daftarAyat"></div>
+      </div>
+
+      <div class="footer-nav">
+        <button class="btn btn-outline btn-sm" id="btnPrev" onclick="geserJuz(-1)">← Sebelumnya</button>
+        <span id="infoJuz">Juz 1 / 30</span>
+        <button class="btn btn-outline btn-sm" id="btnNext" onclick="geserJuz(1)">Berikutnya →</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DB_NAME = "MushafTampilanDB";
+    const STORE_NAME = "juzData";
+    const KEY_SELESAI = "mushaf_selesai_v2";
+    const KEY_TERAKHIR = "mushaf_juz_terakhir_v2";
+
+    let db = null;
+    let juzAktif = parseInt(localStorage.getItem(KEY_TERAKHIR) || "1", 10);
+    let tampilArti = true;
+    let ukuranArab = 32;
+    let selesaiMap = JSON.parse(localStorage.getItem(KEY_SELESAI) || "{}");
+    let konfirmasiHapus = false;
+
+    const ANGKA_ARAB = ["٠","١","٢","٣","٤","٥","٦","٧","٨","٩"];
+    function keAngkaArab(n) {
+      return String(n).replace(/\d/g, (d) => ANGKA_ARAB[Number(d)]);
+    }
+
+    function initDB() {
+      return new Promise((resolve) => {
+        if (!window.indexedDB) return resolve(null);
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains(STORE_NAME)) {
+            d.createObjectStore(STORE_NAME, { keyPath: "juz" });
+          }
+        };
+        req.onsuccess = () => { db = req.result; resolve(db); };
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    function getCache(juz) {
+      return new Promise((resolve) => {
+        if (!db) return resolve(null);
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const req = tx.objectStore(STORE_NAME).get(juz);
+        req.onsuccess = () => resolve(req.result ? req.result.ayat : null);
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    function setCache(juz, ayat) {
+      if (!db) return;
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).put({ juz, ayat });
+    }
+
+    function delCache(juz) {
+      return new Promise((resolve) => {
+        if (!db) return resolve();
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).delete(juz);
+        tx.oncomplete = () => resolve();
+      });
+    }
+
+    function renderDropdown() {
+      const sel = document.getElementById("selectJuz");
+      sel.innerHTML = "";
+      for (let i = 1; i <= 30; i++) {
+        const opt = document.createElement("option");
+        opt.value = i;
+        opt.textContent = `Juz ${i} ${selesaiMap[i] ? "✓" : ""}`;
+        sel.appendChild(opt);
+      }
+      sel.value = juzAktif;
+    }
+
+    function updateProgress() {
+      let done = 0;
+      for (let i = 1; i <= 30; i++) if (selesaiMap[i]) done++;
+      const pct = Math.round((done / 30) * 100);
+      document.getElementById("txtProgress").textContent = `Progres: ${done} / 30 Juz`;
+      document.getElementById("pctProgress").textContent = `${pct}%`;
+      document.getElementById("barProgress").style.width = `${pct}%`;
+      renderDropdown();
+    }
+
+    async function ambilJuz(juz) {
+      const cached = await getCache(juz);
+      if (cached) return { ayat: cached, sumber: "Cache Offline" };
+
+      const [resArab, resArti] = await Promise.all([
+        fetch(`https://api.alquran.cloud/v1/juz/${juz}/quran-uthmani`),
+        fetch(`https://api.alquran.cloud/v1/juz/${juz}/id.indonesian`)
+      ]);
+
+      if (!resArab.ok || !resArti.ok) {
+        throw new Error("Gagal memuat ayat juz. Periksa koneksi internet.");
+      }
+
+      const dataArab = await resArab.json();
+      const dataArti = await resArti.json();
+
+      const ayat = dataArab.data.ayahs.map((a, i) => ({
+        noSurah: a.surah.number,
+        namaSurah: a.surah.englishName,
+        arabSurah: a.surah.name,
+        jenisSurah: a.surah.revelationType === "Meccan" ? "Makkiyah" : "Madaniyah",
+        jumlahAyatSurah: a.surah.numberOfAyahs,
+        no: a.numberInSurah,
+        arab: a.text,
+        arti: dataArti.data.ayahs[i]?.text || ""
+      }));
+
+      setCache(juz, ayat);
+      return { ayat, sumber: "Tersimpan di Cache" };
+    }
+
+    async function muatJuz() {
+      konfirmasiHapus = false;
+      document.getElementById("btnResetJuz").textContent = "Hapus";
+      localStorage.setItem(KEY_TERAKHIR, String(juzAktif));
+
+      document.getElementById("infoJuz").textContent = `Juz ${juzAktif} / 30`;
+      document.getElementById("btnPrev").disabled = juzAktif === 1;
+      document.getElementById("btnNext").disabled = juzAktif === 30;
+      document.getElementById("btnSelesai").textContent = selesaiMap[juzAktif] ? "✓ Selesai" : "Tandai Selesai";
+
+      const wadah = document.getElementById("daftarAyat");
+      document.getElementById("judulUtama").textContent = `Juz ${juzAktif}`;
+      document.getElementById("subJudul").textContent = "Memuat ayat...";
+      wadah.innerHTML = `<div class="status-box">Memuat ayat Juz ${juzAktif}...</div>`;
+
+      try {
+        const { ayat, sumber } = await ambilJuz(juzAktif);
+        const surahPertama = ayat[0];
+
+        if (juzAktif === 1 && surahPertama?.noSurah === 1) {
+          document.getElementById("judulUtama").textContent = `1. ${surahPertama.namaSurah}`;
+          document.getElementById("subJudul").textContent = `${surahPertama.jenisSurah} • ${surahPertama.jumlahAyatSurah} Ayat (Juz 1)`;
+        } else {
+          document.getElementById("judulUtama").textContent = `Juz ${juzAktif}`;
+          document.getElementById("subJudul").textContent = `${ayat.length} Ayat • ${sumber}`;
+        }
+
+        wadah.innerHTML = "";
+        let surahTerakhir = juzAktif === 1 && surahPertama?.noSurah === 1 ? 1 : null;
+        const frag = document.createDocumentFragment();
+
+        ayat.forEach((a) => {
+          if (a.noSurah !== surahTerakhir) {
+            surahTerakhir = a.noSurah;
+            const hd = document.createElement("div");
+            hd.className = "pemisah-surah";
+            hd.innerHTML = `<span class="arab">${a.arabSurah}</span>${a.noSurah}. ${a.namaSurah} • ${a.jenisSurah} • ${a.jumlahAyatSurah} Ayat`;
+            frag.appendChild(hd);
+          }
+
+          const div = document.createElement("div");
+          div.className = "blok-ayat";
+          div.innerHTML = `
+            <div class="teks-arab">
+              ${a.arab} <span class="ornamen-no">﴿${keAngkaArab(a.no)}﴾</span>
+            </div>
+            <div class="teks-arti ${tampilArti ? "" : "hidden"}">
+              <span class="no-arti">${a.no}.</span> ${a.arti}
+            </div>
+          `;
+          frag.appendChild(div);
+        });
+
+        wadah.appendChild(frag);
+      } catch (err) {
+        document.getElementById("subJudul").textContent = "Gagal memuat";
+        wadah.innerHTML = `
+          <div class="status-box">
+            <p>${err.message}</p><br/>
+            <button class="btn btn-outline" onclick="muatJuz()">Coba Lagi</button>
+          </div>
+        `;
+      }
+    }
+
+    function gantiJuz() {
+      juzAktif = parseInt(document.getElementById("selectJuz").value, 10);
+      muatJuz();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function geserJuz(delta) {
+      const next = juzAktif + delta;
+      if (next >= 1 && next <= 30) {
+        juzAktif = next;
+        renderDropdown();
+        muatJuz();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+
+    function toggleSelesai() {
+      selesaiMap[juzAktif] = !selesaiMap[juzAktif];
+      localStorage.setItem(KEY_SELESAI, JSON.stringify(selesaiMap));
+      updateProgress();
+      document.getElementById("btnSelesai").textContent = selesaiMap[juzAktif] ? "✓ Selesai" : "Tandai Selesai";
+    }
+
+    function toggleArti() {
+      tampilArti = !tampilArti;
+      document.getElementById("btnArti").textContent = tampilArti ? "Sembunyikan Arti" : "Tampilkan Arti";
+      document.querySelectorAll(".teks-arti").forEach((el) => el.classList.toggle("hidden", !tampilArti));
+    }
+
+    function ubahUkuran(delta) {
+      ukuranArab = Math.min(48, Math.max(24, ukuranArab + delta));
+      document.documentElement.style.setProperty("--arab-size", ukuranArab + "px");
+    }
+
+    async function resetJuzAktif() {
+      const btn = document.getElementById("btnResetJuz");
+      if (!konfirmasiHapus) {
+        konfirmasiHapus = true;
+        btn.textContent = "Yakin Hapus?";
+        setTimeout(() => {
+          konfirmasiHapus = false;
+          btn.textContent = "Hapus";
+        }, 3000);
+        return;
+      }
+      delete selesaiMap[juzAktif];
+      localStorage.setItem(KEY_SELESAI, JSON.stringify(selesaiMap));
+      await delCache(juzAktif);
+      updateProgress();
+      await muatJuz();
+    }
+
+    (async () => {
+      await initDB();
+      updateProgress();
+      await muatJuz();
+    })();
+  </script>
+</body>
+</html>
